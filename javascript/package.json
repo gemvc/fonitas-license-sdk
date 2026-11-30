@@ -1,9 +1,9 @@
 {
   "name": "fonitas",
   "version": "2.1.0",
-  "description": "Thin FFI wrapper around libfonitas_core.",
+  "description": "Compatibility entry that re-exports @fonitas/license from ../node.",
   "main": "fonitas.js",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=18"
   },

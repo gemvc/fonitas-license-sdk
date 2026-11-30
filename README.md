@@ -8,7 +8,7 @@
 
 **`fonitas-license-sdk`** is the official multi-language SDK for the **Fonitas License System (`v2.0.0`)**. Every language folder is a thin, zero-logic FFI wrapper over one native engine, `libfonitas_core`.
 
-Wrappers: **Go**, **Python**, **C# (.NET Standard 2.0 and .NET 10)**, **PHP**, **Java**, **JavaScript**, **Swift**, **Kotlin**, **C++**, and **Ruby**.
+Wrappers: **Go**, **Python**, **C# (.NET Standard 2.0 and .NET 10)**, **PHP**, **Java**, **Node.js**, **Swift**, **Kotlin**, **C++**, **Ruby**, **Dart**, and **Rust**.
 
 ---
 
@@ -72,15 +72,18 @@ flowchart LR
 | [`dotnet/Fonitas.License.Core`](./dotnet/Fonitas.License.Core) | C# | P/Invoke | .NET 10 |
 | [`php/`](./php) | PHP | `FFI::cdef()` | PHP 8.4+, `ext-ffi` |
 | [`java/`](./java) | Java | JNA 5.16.0 | Java 17 |
-| [`javascript/`](./javascript) | JavaScript | [koffi](https://koffi.dev/) | Node.js 18+ |
+| [`node/`](./node) | Node.js | [koffi](https://koffi.dev/) | Node.js 18+ |
+| [`javascript/`](./javascript) | JavaScript | re-exports [`node/`](./node) | Node.js 18+ |
 | [`swift/`](./swift) | Swift | `dlopen` | Swift 6 |
 | [`kotlin/`](./kotlin) | Kotlin | JNA 5.16.0 | Kotlin/JVM, Java 17 |
 | [`cpp/`](./cpp) | C++ | direct link | C++17, link `-lfonitas_core` |
 | [`ruby/`](./ruby) | Ruby | Fiddle | Ruby standard library |
+| [`dart/`](./dart) | Dart | `dart:ffi` | Dart 3.3+ |
+| [`rust/`](./rust) | Rust | [`libloading`](https://crates.io/crates/libloading) | Rust 1.80+ |
 
 Place `libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll` where the binding can load it. Pass that path to the client constructor, except in Go and C++, which link the library at build time. On Linux the shared library also needs `libdbus-1`.
 
-The C declarations used by Go are in [`go/include/fonitas_core.h`](./go/include/fonitas_core.h). The C++ wrapper declares the same symbols in [`cpp/include/fonitas.hpp`](./cpp/include/fonitas.hpp).
+The shared C ABI header is [`incude/fonitas_core.h`](./incude/fonitas_core.h) (from the core cbindgen output). Go also keeps a copy under [`go/include/fonitas_core.h`](./go/include/fonitas_core.h). The C++ wrapper declares the same symbols in [`cpp/include/fonitas.hpp`](./cpp/include/fonitas.hpp).
 
 ---
 
@@ -176,10 +179,12 @@ if (client.isValid() && client.hasFeature("pro_export")) {
 }
 ```
 
-### JavaScript
+### Node.js
+
+Package: `@fonitas/license` in [`node/`](./node). It loads the native library with koffi against [`incude/fonitas_core.h`](./incude/fonitas_core.h).
 
 ```javascript
-const { FonitasClient } = require("fonitas");
+const { FonitasClient } = require("@fonitas/license");
 
 const client = new FonitasClient("./libfonitas_core.dylib");
 client.init("my_node_app", "");
@@ -230,6 +235,32 @@ client.init("my_ruby_app", "")
 if client.valid? && client.feature?("pro_export")
   puts client.tier
 end
+```
+
+### Dart
+
+```dart
+import 'package:fonitas/fonitas.dart';
+
+final client = FonitasClient('./libfonitas_core.dylib');
+client.init('my_dart_app', '');
+if (client.isValid() && client.hasFeature('pro_export')) {
+  print(client.getTier());
+}
+```
+
+### Rust
+
+Loads the same shared library as the other wrappers (does not embed the core crate).
+
+```rust
+use fonitas::Client;
+
+let client = Client::open("./libfonitas_core.dylib")?;
+client.init("my_rust_app", "")?;
+if client.is_valid() && client.has_feature("pro_export") {
+    let tier = client.get_tier();
+}
 ```
 
 ---

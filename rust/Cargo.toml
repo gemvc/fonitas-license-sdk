@@ -1,0 +1,9 @@
+[package]
+name = "fonitas"
+version = "2.1.0"
+edition = "2021"
+description = "Thin FFI wrapper around libfonitas_core."
+license = "Apache-2.0"
+
+[dependencies]
+libloading = "0.8"

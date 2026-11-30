@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Fonitas.License.Core.Tests/Fonitas.License.Core.Tests.csproj" />
+  <Project Path="Fonitas.License.Core/Fonitas.License.Core.csproj" />
+  <Project Path="Fonitas.License.Tests/Fonitas.License.Tests.csproj" />
+  <Project Path="Fonitas.License/Fonitas.License.csproj" />
+</Solution>

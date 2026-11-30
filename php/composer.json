@@ -1,0 +1,16 @@
+{
+    "name": "fonitas/license",
+    "description": "Thin FFI wrapper around libfonitas_core.",
+    "version": "2.1.0",
+    "type": "library",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=8.4",
+        "ext-ffi": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Fonitas\\License\\": "src/"
+        }
+    }
+}

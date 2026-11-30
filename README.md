@@ -1,14 +1,14 @@
 # fonitas-license-sdk
-Official multi-language thin FFI SDK wrappers (Go, Python, C#/.NET, Swift, PHP) for the Fonitas License System (v2.0.0), powered by the panic-safe Rust native core (libfonitas_core) with offline Ed25519 verification.
-# fonitas-license-sdk
 
 ![Spec Version](https://img.shields.io/badge/spec-v2.0.0-0284c7?style=flat-square)
 ![Core Engine](https://img.shields.io/badge/core-Rust%20C--ABI-ea580c?style=flat-square)
 ![Crypto](https://img.shields.io/badge/crypto-Ed25519%20Offline-16a34a?style=flat-square)
 ![Architecture](https://img.shields.io/badge/wrappers-Zero--Logic%20FFI-334155?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-0f172a?style=flat-square)
+![License](https://img.shields.io/badge/license-Apache%202.0-0f172a?style=flat-square)
 
-**`fonitas-license-sdk`** is the official multi-language SDK monorepo for the **Fonitas License System (`v2.0.0`)**. It provides lightweight, idiomatic, **zero-logic FFI wrappers** for **Go**, **Python**, **C# (.NET)**, **Swift**, and **PHP**, all backed by a single compiled Rust native engine (`libfonitas_core`).
+**`fonitas-license-sdk`** is the official multi-language SDK for the **Fonitas License System (`v2.0.0`)**. Every language folder is a thin, zero-logic FFI wrapper over one native engine, `libfonitas_core`.
+
+Wrappers: **Go**, **Python**, **C# (.NET Standard 2.0 and .NET 10)**, **PHP**, **Java**, **JavaScript**, **Swift**, **Kotlin**, **C++**, and **Ruby**.
 
 ---
 
@@ -16,12 +16,12 @@ Official multi-language thin FFI SDK wrappers (Go, Python, C#/.NET, Swift, PHP) 
 
 - [Architectural Philosophy](#architectural-philosophy)
 - [How It Works](#how-it-works)
-- [Supported Languages & Directory Structure](#supported-languages--directory-structure)
+- [Supported Languages](#supported-languages)
 - [Core Security Guarantees](#core-security-guarantees)
 - [Standardized API Surface](#standardized-api-surface)
 - [Quick Start Examples](#quick-start-examples)
 - [Status Codes & License Tiers](#status-codes--license-tiers)
-- [Native Core Binaries (`libfonitas_core`)](#native-core-binaries-libfonitas_core)
+- [Native Core Binaries](#native-core-binaries)
 - [Security & Reporting](#security--reporting)
 - [License](#license)
 
@@ -29,11 +29,11 @@ Official multi-language thin FFI SDK wrappers (Go, Python, C#/.NET, Swift, PHP) 
 
 ## Architectural Philosophy
 
-Maintaining separate cryptographic verifiers, clock-tampering guards, and offline lease parsers across five programming languages leads to subtle security bugs and behavioral drift. The Fonitas SDK follows three strict principles:
+The native core is the only place that verifies signatures, evaluates leases, checks the clock, or touches OS secure storage. Wrappers do not parse JWTs or decide entitlements. They load `libfonitas_core`, pass UTF-8 strings in, and return the status code, bool, or tier that the core produced.
 
-1. **Single Source of Truth (Rust Core):** All Ed25519 signature verification, 14-day offline lease evaluation, monotonic clock checking, and OS secure storage access live exclusively inside the compiled Rust binary (`libfonitas_core`).
-2. **Zero-Logic Wrapper Rule:** Every language folder in this repository is a **thin FFI bridge**. Wrappers never parse JWTs, perform cryptographic math, or make entitlement decisions—they only marshal strings and primitive types across the C-ABI boundary.
-3. **Fail-Closed by Default:** Any missing binary, null pointer, invalid UTF-8 string, expired lease, clock rollback, or internal error immediately resolves to an invalid (`false` / `Tier::None`) state.
+A missing library, empty argument, expired lease, clock rollback, or native error fails closed: `isValid` is false and the tier is none. Methods that return a status throw (or, in Go, return an error) when the code is not zero. The native runtime is process-wide, so a second init replaces it.
+
+`storage_dir` is forwarded to `fonitas_init`. The current core keeps the lease in OS secure storage and does not use that path.
 
 ---
 
@@ -42,158 +42,252 @@ Maintaining separate cryptographic verifiers, clock-tampering guards, and offlin
 ```mermaid
 flowchart LR
     subgraph App["Your Application"]
-        Code["Host App\n(Go / Python / C# / Swift / PHP)"]
-        SDK["fonitas-license-sdk\n(Thin Zero-Logic Wrapper)"]
-        Core["libfonitas_core\n(Compiled Rust Binary)"]
-        Store[("OS Secure Storage\nKeychain / DPAPI / Secret Service")]
+        Code["Host App"]
+        SDK["fonitas-license-sdk"]
+        Core["libfonitas_core"]
+        Store[("OS Secure Storage")]
 
         Code --> SDK
-        SDK <-->|"Panic-Safe C-ABI / FFI"| Core
+        SDK <-->|"C-ABI"| Core
         Core <--> Store
     end
 
-    API["Fonitas License API\n(Ed25519 Authority)"] -.->|"1. Online Activation (14-Day Lease)"| Core
-    API -.->|"2. Periodic JWKS Sync (72h)"| Core
+    API["Fonitas License API"] -.->|"Activation"| Core
+    API -.->|"JWKS sync"| Core
 ```
 
-1. **Online Activation (Once):** Your app calls `activate(license_code)`. The Rust core binds the device fingerprint, contacts the Fonitas API, verifies the Ed25519-signed lease token, and persists it in OS secure storage.
-2. **Offline Verification (Daily / `< 0.2ms`):** Your app calls `is_valid()`, `get_tier()`, or `has_feature("...")`. The Rust core verifies the signature, expiration, hardware fingerprint, and monotonic clock completely offline.
-3. **Background Sync (Every 72h):** Calling `sync_jwks()` refreshes public keys and checks revocations against the pinned Fonitas root key.
+1. **Activate once.** `activate(license_code)` asks the core to bind this machine, fetch a signed lease, and store it.
+2. **Check offline.** `isValid()`, `getTier()`, and `hasFeature(...)` run inside the core with no network call.
+3. **Sync keys.** `syncJwks()` asks the core to refresh the JSON Web Key Set.
 
 ---
 
-## Supported Languages & Directory Structure
+## Supported Languages
 
-| Directory | Language / Runtime | Binding Mechanism | Target Platforms |
+| Directory | Language | Binding | Requirements |
 | :--- | :--- | :--- | :--- |
-| [`go/`](./go) | **Go** (Wails, CLI, Desktop) | `cgo` (`libfonitas_core`) | macOS, Windows, Linux |
-| [`python/`](./python) | **Python** (Desktop & Android) | `ctypes` (`.so` / `.dll` / `.dylib`) | macOS, Windows, Linux, Android |
-| [`dotnet/`](./dotnet) | **C# / .NET** | P/Invoke (`[DllImport]`) | Windows, macOS, Linux |
-| [`swift/`](./swift) | **Swift** (macOS / iOS) | C-Bridge / `XCFramework` | macOS (Universal), iOS (ARM64) |
-| [`php/`](./php) | **PHP 8.4+** (Server / CLI) | `FFI::cdef()` (+ Pure PHP `ext-sodium` fallback for shared hosting) | Linux, macOS, Windows |
+| [`go/`](./go) | Go | cgo | `CGO_LDFLAGS` includes `-lfonitas_core` |
+| [`python/`](./python) | Python | ctypes | Python 3.9+ |
+| [`dotnet/Fonitas.License`](./dotnet/Fonitas.License) | C# | P/Invoke | .NET Standard 2.0 (.NET Framework 4.6.1+ and .NET Core 2.0+) |
+| [`dotnet/Fonitas.License.Core`](./dotnet/Fonitas.License.Core) | C# | P/Invoke | .NET 10 |
+| [`php/`](./php) | PHP | `FFI::cdef()` | PHP 8.4+, `ext-ffi` |
+| [`java/`](./java) | Java | JNA 5.16.0 | Java 17 |
+| [`javascript/`](./javascript) | JavaScript | [koffi](https://koffi.dev/) | Node.js 18+ |
+| [`swift/`](./swift) | Swift | `dlopen` | Swift 6 |
+| [`kotlin/`](./kotlin) | Kotlin | JNA 5.16.0 | Kotlin/JVM, Java 17 |
+| [`cpp/`](./cpp) | C++ | direct link | C++17, link `-lfonitas_core` |
+| [`ruby/`](./ruby) | Ruby | Fiddle | Ruby standard library |
+
+Place `libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll` where the binding can load it. Pass that path to the client constructor, except in Go and C++, which link the library at build time. On Linux the shared library also needs `libdbus-1`.
+
+The C declarations used by Go are in [`go/include/fonitas_core.h`](./go/include/fonitas_core.h). The C++ wrapper declares the same symbols in [`cpp/include/fonitas.hpp`](./cpp/include/fonitas.hpp).
 
 ---
 
 ## Core Security Guarantees
 
-* **Ed25519 Asymmetric Verification:** Fast, constant-time signature verification with a pinned root public key compiled directly into the Rust binary.
-* **14-Day Offline Lease Window:** Applications work reliably offline while still enforcing subscription renewals and revocations.
-* **Anti-Rollback Clock Guard:** Persists a monotonic `high_water_mark` in OS-protected storage (macOS Keychain, Windows DPAPI, Linux Secret Service, Android Keystore) to detect and block system clock manipulation.
-* **Panic-Safe FFI Boundary:** Every `extern "C"` call is wrapped in `std::panic::catch_unwind`, ensuring a Rust panic never crashes or corrupts the host language runtime.
+* **Ed25519 verification** uses the root public key compiled into `libfonitas_core`.
+* **Offline lease.** The core enforces expiry, audience, and machine fingerprint from the stored lease.
+* **Clock guard.** The core stores a monotonic high-water mark in OS secure storage (macOS Keychain, Windows Credential Manager, Linux Secret Service).
+* **Panic-safe FFI.** Every exported C function catches a Rust panic and returns a failure code.
 
 ---
 
 ## Standardized API Surface
 
-Every language SDK exposes the same minimal, consistent interface mapped directly to `include/fonitas_core.h`:
-
-| Operation | C-ABI Function | Purpose |
+| Operation | C function | Wrapper behavior |
 | :--- | :--- | :--- |
-| **Initialize** | `fonitas_init(app_slug, storage_dir)` | Initializes the runtime and binds to OS secure storage for your `app_slug`. |
-| **Activate** | `fonitas_activate(license_code)` | Activates a license key online, verifies the Ed25519 lease, and stores it securely. |
-| **Validate** | `fonitas_is_valid()` | Performs full offline verification (signature, expiry, clock guard, machine fingerprint). |
-| **Get Tier** | `fonitas_get_tier()` | Returns the active license tier (`0=None`, `1=Lite`, `2=Pro`, `3=Premium`, `4=Ultra`). |
-| **Check Feature** | `fonitas_has_feature(feature_key)` | Returns `true` if the verified lease grants the requested feature flag. |
-| **Sync JWKS** | `fonitas_sync_jwks()` | Performs the 72-hour JWKS refresh and validates `meta_sig` against the pinned root key. |
-| **Deactivate** | `fonitas_deactivate()` | Clears local secure storage and releases the local seat. |
+| Initialize | `fonitas_init(app_slug, storage_dir)` | Prepares the native runtime for `app_slug`. |
+| Activate | `fonitas_activate(license_code)` | Exchanges a license code for a stored lease. |
+| Validate | `fonitas_is_valid()` | Offline check. False on any failure. |
+| Get tier | `fonitas_get_tier()` | `0` none, `1` lite, `2` pro, `3` premium, `4` ultra. Unknown values are none. |
+| Check feature | `fonitas_has_feature(feature_key)` | True only when the verified lease lists that feature. |
+| Sync JWKS | `fonitas_sync_jwks()` | Refreshes keys through the core. |
+| Deactivate | `fonitas_deactivate()` | Deletes the lease from local secure storage. |
+| Free string | `fonitas_free_string(ptr)` | Frees a string allocated by the core. Current wrappers do not receive such strings. |
 
 ---
 
 ## Quick Start Examples
 
-### Go (Wails / Desktop)
+Library filenames below use the macOS build. On Linux use `libfonitas_core.so`. On Windows use `fonitas_core.dll`.
+
+### Go
+
+Link with `CGO_LDFLAGS="-L/path/to/lib -lfonitas_core"`.
+
 ```go
-if err := fonitas.Init("infrasible_desktop", "/tmp/fonitas"); err != nil {
+client, err := fonitas.New("infrasible_desktop", "")
+if err != nil {
     log.Fatal(err)
 }
-
-if fonitas.IsValid() && fonitas.HasFeature("ssh_sync") {
-    // Unlock Pro/Ultra feature
+if client.IsValid() && client.HasFeature("ssh_sync") {
+    tier := client.GetTier()
+    _ = tier
 }
 ```
 
-### Python (Desktop & Android)
+`fonitas.Init`, `fonitas.IsValid`, and `fonitas.HasFeature` call the same process-wide runtime.
+
+### Python
+
 ```python
 from fonitas import FonitasClient
 
-client = FonitasClient(lib_path="./libfonitas_core.so")
-client.init("my_python_app", "/tmp/fonitas")
-
+client = FonitasClient(lib_path="./libfonitas_core.dylib")
+client.init("my_python_app", "")
 if client.is_valid() and client.has_feature("pro_export"):
-    print("License valid, tier:", client.get_tier())
+    print(client.get_tier())
 ```
 
-### C# (.NET)
+### C#
+
+Reference `Fonitas.License` (.NET Standard 2.0) or `Fonitas.License.Core` (.NET 10). The public API is the same.
+
 ```csharp
-FonitasCore.Init("my_dotnet_app", AppContext.BaseDirectory);
-
-if (FonitasCore.IsValid() && FonitasCore.HasFeature("multi_vault"))
+var client = Fonitas.Client.Init("my_dotnet_app", "");
+if (client.IsValid() && client.HasFeature("multi_vault"))
 {
-    var tier = FonitasCore.GetTier();
+    var tier = client.GetTier();
 }
 ```
 
-### PHP 8.4+ (FFI)
+`Fonitas.FonitasCore.Init` stores a process-wide client for the same calls.
+
+### PHP
+
+Requires `ext-ffi`.
+
 ```php
-$license = new \Fonitas\License\Client(__DIR__ . '/libfonitas_core.so');
-$license->init('my_php_app', sys_get_temp_dir());
-
-if (!$license->isValid()) {
-    throw new \RuntimeException('Invalid or expired Fonitas license.');
+$license = new \Fonitas\License\Client(__DIR__ . '/libfonitas_core.dylib');
+$license->init('my_php_app', '');
+if ($license->isValid() && $license->hasFeature('pro_export')) {
+    $tier = $license->getTier();
 }
 ```
-> **Shared Hosting Note:** On PHP environments where `ext-ffi` is disabled, use the Pure PHP Ed25519 verifier included in `php/` backed by native `ext-sodium`.
+
+### Java
+
+```java
+var client = new com.fonitas.license.Client("./libfonitas_core.dylib");
+client.init("my_java_app", "");
+if (client.isValid() && client.hasFeature("pro_export")) {
+    Tier tier = client.getTier();
+}
+```
+
+### JavaScript
+
+```javascript
+const { FonitasClient } = require("fonitas");
+
+const client = new FonitasClient("./libfonitas_core.dylib");
+client.init("my_node_app", "");
+if (client.isValid() && client.hasFeature("pro_export")) {
+    console.log(client.getTier());
+}
+```
+
+### Swift
+
+```swift
+let client = Client(libPath: "./libfonitas_core.dylib")
+try client.initRuntime(appSlug: "my_swift_app", storageDir: "")
+if client.isValid() && client.hasFeature("pro_export") {
+    let tier = client.getTier()
+}
+```
+
+### Kotlin
+
+```kotlin
+val client = Client("./libfonitas_core.dylib")
+client.init("my_kotlin_app", "")
+if (client.isValid() && client.hasFeature("pro_export")) {
+    val tier = client.getTier()
+}
+```
+
+### C++
+
+Include `cpp/include/fonitas.hpp` and link `-lfonitas_core`.
+
+```cpp
+fonitas::Client client;
+client.init("my_cpp_app", "");
+if (client.is_valid() && client.has_feature("pro_export")) {
+    fonitas::Tier tier = client.get_tier();
+}
+```
+
+### Ruby
+
+```ruby
+require "fonitas"
+
+client = Fonitas::Client.new("./libfonitas_core.dylib")
+client.init("my_ruby_app", "")
+if client.valid? && client.feature?("pro_export")
+  puts client.tier
+end
+```
 
 ---
 
 ## Status Codes & License Tiers
 
-### Status & Error Codes
-| Code | Constant | Meaning |
-| :--- | :--- | :--- |
-| `0` | `FONITAS_OK` | Operation succeeded. |
-| `-1` | `FONITAS_ERR_INVALID_ARG` | Null pointer or invalid UTF-8 argument. |
-| `-2` | `FONITAS_ERR_CRYPTO_FAIL` | Ed25519 signature or JWKS `meta_sig` verification failed. |
-| `-3` | `FONITAS_ERR_EXPIRED` | Lease token or license has expired. |
-| `-4` | `FONITAS_ERR_CLOCK_ROLLBACK` | System clock rollback detected against `high_water_mark`. |
-| `-5` | `FONITAS_ERR_MACHINE_MISMATCH` | Hardware fingerprint does not match the bound lease. |
-| `-6` | `FONITAS_ERR_NETWORK` | Unable to reach Fonitas API during activation or sync. |
-| `-7` | `FONITAS_ERR_STORAGE` | Failed to read or write OS secure storage. |
-| `-99` | `FONITAS_ERR_INTERNAL_PANIC` | Internal panic caught safely at the FFI boundary (fail-closed). |
+### Status codes
 
-### License Tiers
+| Code | Name | Meaning |
+| :--- | :--- | :--- |
+| `0` | OK | The call succeeded. |
+| `-1` | Invalid argument | Null, empty, or invalid UTF-8 input. |
+| `-2` | Crypto failure | Signature or key verification failed. |
+| `-3` | Expired | No lease is stored, or the lease has expired. |
+| `-4` | Clock rollback | The clock moved behind the stored high-water mark. |
+| `-5` | Machine mismatch | The machine fingerprint does not match the lease. |
+| `-6` | Network | Activation or JWKS sync could not reach the API. |
+| `-7` | Storage | Secure storage could not be read or written, or init has not run. |
+| `-99` | Internal panic | A Rust panic was caught at the FFI boundary. |
+
+### Tiers
+
 | Value | Tier |
 | :--- | :--- |
-| `0` | `None` (Unlicensed / Invalid) |
-| `1` | `Lite` |
-| `2` | `Pro` |
-| `3` | `Premium` |
-| `4` | `Ultra` |
+| `0` | None |
+| `1` | Lite |
+| `2` | Pro |
+| `3` | Premium |
+| `4` | Ultra |
 
 ---
 
-## Native Core Binaries (`libfonitas_core`)
+## Native Core Binaries
 
-This repository contains **only** the public thin language wrappers and the C header (`include/fonitas_core.h`). Precompiled native binaries for each platform are distributed via official Fonitas releases with `SHA256SUMS.txt`:
+This repository does not vendor the native library. Download a build from the core release and check `SHA256SUMS.txt` before you ship it.
 
-* **Linux (x86_64 / ARM64):** `libfonitas_core.so`
-* **macOS (Universal — Apple Silicon + Intel):** `libfonitas_core.dylib`
-* **Windows (x86_64):** `fonitas_core.dll`
-* **iOS (ARM64):** `FonitasCore.xcframework`
-* **Android (ARM64):** `libfonitas_core.so`
+The `v2.0.0` release of `fonitas-license-core` publishes:
 
-Always verify the SHA-256 checksum of downloaded binaries before bundling them into your application.
+* `libfonitas_core-linux-x86_64.so`
+* `fonitas_core-windows-x86_64.dll`
+* `libfonitas_core-macos-universal.dylib`
+* `fonitas_core.h`
+* `SHA256SUMS.txt`
+
+Release page: [v2.0.0](https://github.com/gemvc/fonitas-license-core/releases/tag/v2.0.0).
+
+Load the file under its platform name (`libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll`), or pass the release filename as the client path.
 
 ---
 
 ## Security & Reporting
 
-* **No Private Keys:** This public repository never contains private signing keys, customer tokens, or proprietary server logic.
-* **Vulnerability Disclosure:** If you discover a security issue in any wrapper or FFI binding, please report it privately to the Fonitas security team instead of opening a public GitHub issue.
+This repository does not contain private signing keys or customer tokens. Report a vulnerability in a wrapper privately to the Fonitas security team rather than in a public issue.
 
 ---
 
 ## License
 
-The thin language wrappers in this repository are licensed under the **MIT License**.
-The compiled native core engine (`libfonitas_core`) is **Proprietary** — Copyright © 2026 **Fonitas**. All rights reserved.
+The wrappers in this repository are under the **Apache License 2.0**. See [LICENSE](./LICENSE).
+
+`libfonitas_core` is proprietary. Copyright © 2026 Fonitas. All rights reserved.

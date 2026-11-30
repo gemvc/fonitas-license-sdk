@@ -1,0 +1,13 @@
+{
+  "name": "fonitas",
+  "version": "2.1.0",
+  "description": "Thin FFI wrapper around libfonitas_core.",
+  "main": "fonitas.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "koffi": "^2.11.0"
+  }
+}

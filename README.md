@@ -1,12 +1,12 @@
 # fonitas-license-sdk
 
-![Spec Version](https://img.shields.io/badge/spec-v2.0.0-0284c7?style=flat-square)
+![Version](https://img.shields.io/badge/version-v2.2.1-0284c7?style=flat-square)
 ![Core Engine](https://img.shields.io/badge/core-Rust%20C--ABI-ea580c?style=flat-square)
 ![Crypto](https://img.shields.io/badge/crypto-Ed25519%20Offline-16a34a?style=flat-square)
 ![Architecture](https://img.shields.io/badge/wrappers-Zero--Logic%20FFI-334155?style=flat-square)
 ![License](https://img.shields.io/badge/license-Apache%202.0-0f172a?style=flat-square)
 
-**`fonitas-license-sdk`** is the official multi-language SDK for the **Fonitas License System (`v2.0.0`)**. Every language folder is a thin, zero-logic FFI wrapper over one native engine, `libfonitas_core`.
+**`fonitas-license-sdk`** is the official multi-language SDK for the **Fonitas License System (`v2.2.1`)**. Every language folder is a thin, zero-logic FFI wrapper over one native engine, `libfonitas_core` (connecting to `https://api.fonitas.com`).
 
 Wrappers: **Go**, **Python**, **C# (.NET Standard 2.0 and .NET 10)**, **PHP**, **Java**, **Node.js**, **Swift**, **Kotlin**, **C++**, **Ruby**, **Dart**, and **Rust**.
 

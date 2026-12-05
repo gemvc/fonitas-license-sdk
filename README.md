@@ -10,6 +10,8 @@
 
 Wrappers: **Go**, **Python**, **C# (.NET Standard 2.0 and .NET 10)**, **PHP**, **Java**, **Node.js**, **Swift**, **Kotlin**, **C++**, **Ruby**, **Dart**, and **Rust**.
 
+> **First-time setup?** Follow the step-by-step [**Application Integration Guide**](./docs/INTEGRATION_GUIDE.md) for downloading, bundling, wiring, and QA testing `libfonitas_core` in your app.
+
 ---
 
 ## Table of Contents

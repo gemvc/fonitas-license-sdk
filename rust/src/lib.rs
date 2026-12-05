@@ -7,7 +7,7 @@ use std::os::raw::{c_char, c_int};
 use std::path::Path;
 use std::sync::Arc;
 
-/// C-ABI status code from `incude/fonitas_core.h`.
+/// C-ABI status code from `include/fonitas_core.h`.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -94,6 +94,7 @@ struct Symbols {
     _lib: Library,
     init: InitFn,
     activate: ActivateFn,
+    refresh: StatusFn,
     is_valid: ValidFn,
     get_tier: TierFn,
     has_feature: FeatureFn,
@@ -107,6 +108,8 @@ impl Symbols {
         let init: Symbol<InitFn> = lib.get(b"fonitas_init\0").map_err(|e| e.to_string())?;
         let activate: Symbol<ActivateFn> =
             lib.get(b"fonitas_activate\0").map_err(|e| e.to_string())?;
+        let refresh: Symbol<StatusFn> =
+            lib.get(b"fonitas_refresh\0").map_err(|e| e.to_string())?;
         let is_valid: Symbol<ValidFn> =
             lib.get(b"fonitas_is_valid\0").map_err(|e| e.to_string())?;
         let get_tier: Symbol<TierFn> =
@@ -120,6 +123,7 @@ impl Symbols {
         Ok(Self {
             init: *init,
             activate: *activate,
+            refresh: *refresh,
             is_valid: *is_valid,
             get_tier: *get_tier,
             has_feature: *has_feature,
@@ -153,6 +157,10 @@ impl Client {
     pub fn activate(&self, license_code: &str) -> Result<(), Status> {
         let code = CString::new(license_code).map_err(|_| Status::InvalidArg)?;
         check(unsafe { (self.symbols.activate)(code.as_ptr()) })
+    }
+
+    pub fn refresh(&self) -> Result<(), Status> {
+        check(unsafe { (self.symbols.refresh)() })
     }
 
     pub fn is_valid(&self) -> bool {

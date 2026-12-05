@@ -19,6 +19,10 @@ public final class Client {
         check(lib.fonitas_activate(NativeLibrary.cString(licenseCode)));
     }
 
+    public void refresh() {
+        check(lib.fonitas_refresh());
+    }
+
     public boolean isValid() {
         return lib.fonitas_is_valid() != 0;
     }

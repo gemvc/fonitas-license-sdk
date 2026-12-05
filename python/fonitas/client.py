@@ -69,6 +69,9 @@ class FonitasClient:
     def activate(self, license_code: str) -> None:
         self._check(self._lib.fonitas_activate(_bytes(license_code)))
 
+    def refresh(self) -> None:
+        self._check(self._lib.fonitas_refresh())
+
     def is_valid(self) -> bool:
         return bool(self._lib.fonitas_is_valid())
 
@@ -90,6 +93,8 @@ class FonitasClient:
         lib.fonitas_init.restype = ctypes.c_int32
         lib.fonitas_activate.argtypes = [ctypes.c_char_p]
         lib.fonitas_activate.restype = ctypes.c_int32
+        lib.fonitas_refresh.argtypes = []
+        lib.fonitas_refresh.restype = ctypes.c_int32
         lib.fonitas_is_valid.argtypes = []
         lib.fonitas_is_valid.restype = ctypes.c_bool
         lib.fonitas_get_tier.argtypes = []
@@ -106,7 +111,11 @@ class FonitasClient:
     @staticmethod
     def _check(code: int) -> None:
         if code != Status.OK:
-            raise FonitasError(Status(code))
+            try:
+                status = Status(code)
+            except ValueError:
+                status = Status.INTERNAL_PANIC
+            raise FonitasError(status)
 
 
 def _bytes(value: str) -> bytes:

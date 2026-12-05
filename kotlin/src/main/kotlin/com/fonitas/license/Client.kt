@@ -37,6 +37,7 @@ class FonitasException(val status: Status) : RuntimeException(status.message)
 private interface NativeLibrary : Library {
     fun fonitas_init(appSlug: ByteArray, storageDir: ByteArray): Int
     fun fonitas_activate(licenseCode: ByteArray): Int
+    fun fonitas_refresh(): Int
     fun fonitas_is_valid(): Byte
     fun fonitas_get_tier(): Int
     fun fonitas_has_feature(featureKey: ByteArray): Byte
@@ -65,6 +66,10 @@ class Client(libPath: String) {
 
     fun activate(licenseCode: String) {
         check(lib.fonitas_activate(NativeLibrary.cString(licenseCode)))
+    }
+
+    fun refresh() {
+        check(lib.fonitas_refresh())
     }
 
     fun isValid(): Boolean = lib.fonitas_is_valid().toInt() != 0

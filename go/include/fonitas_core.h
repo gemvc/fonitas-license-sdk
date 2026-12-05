@@ -10,6 +10,7 @@ extern "C" {
 
 int32_t fonitas_init(const char *app_slug, const char *storage_dir);
 int32_t fonitas_activate(const char *license_code);
+int32_t fonitas_refresh(void);
 bool fonitas_is_valid(void);
 int32_t fonitas_get_tier(void);
 bool fonitas_has_feature(const char *feature_key);

@@ -13,6 +13,8 @@ interface NativeLibrary extends Library {
 
     int fonitas_activate(byte[] licenseCode);
 
+    int fonitas_refresh();
+
     byte fonitas_is_valid();
 
     int fonitas_get_tier();

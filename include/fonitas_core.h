@@ -62,15 +62,22 @@ extern "C" {
 
 /**
  * # Safety
- * `app_slug` must be null or a valid NUL-terminated C string. `_storage_dir` is unused.
+ * `app_slug` must be null or a valid NUL-terminated C string (the Fonitas `application_id`).
+ * `storage_dir` must be null or a valid NUL-terminated C string. When non-empty, file-backed
+ * storage is used inside `storage_dir`; when null or empty, OS Keyring storage is used.
  */
-int32_t fonitas_init(const char *app_slug, const char *_storage_dir);
+int32_t fonitas_init(const char *app_slug, const char *storage_dir);
 
 /**
  * # Safety
  * `license_code` must be null or a valid NUL-terminated C string.
  */
 int32_t fonitas_activate(const char *license_code);
+
+/**
+ * Refreshes the active offline certificate with the Fonitas backend using the stored license key.
+ */
+int32_t fonitas_refresh(void);
 
 bool fonitas_is_valid(void);
 

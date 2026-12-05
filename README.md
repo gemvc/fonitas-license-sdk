@@ -33,7 +33,7 @@ The native core is the only place that verifies signatures, evaluates leases, ch
 
 A missing library, empty argument, expired lease, clock rollback, or native error fails closed: `isValid` is false and the tier is none. Methods that return a status throw (or, in Go, return an error) when the code is not zero. The native runtime is process-wide, so a second init replaces it.
 
-`storage_dir` is forwarded to `fonitas_init`. The current core keeps the lease in OS secure storage and does not use that path.
+`storage_dir` is forwarded to `fonitas_init`. Pass an empty string `""` to use OS secure storage (Keychain / Credential Manager / Secret Service), or a writable directory path to use `0600` file-backed storage (recommended for headless Linux servers and containers without D-Bus).
 
 ---
 
@@ -83,15 +83,15 @@ flowchart LR
 
 Place `libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll` where the binding can load it. Pass that path to the client constructor, except in Go and C++, which link the library at build time. On Linux the shared library also needs `libdbus-1`.
 
-The shared C ABI header is [`incude/fonitas_core.h`](./incude/fonitas_core.h) (from the core cbindgen output). Go also keeps a copy under [`go/include/fonitas_core.h`](./go/include/fonitas_core.h). The C++ wrapper declares the same symbols in [`cpp/include/fonitas.hpp`](./cpp/include/fonitas.hpp).
+The shared C ABI header is [`include/fonitas_core.h`](./include/fonitas_core.h) (from the core cbindgen output). Go also keeps a copy under [`go/include/fonitas_core.h`](./go/include/fonitas_core.h). The C++ wrapper declares the same symbols in [`cpp/include/fonitas.hpp`](./cpp/include/fonitas.hpp).
 
 ---
 
 ## Core Security Guarantees
 
-* **Ed25519 verification** uses the root public key compiled into `libfonitas_core`.
-* **Offline lease.** The core enforces expiry, audience, and machine fingerprint from the stored lease.
-* **Clock guard.** The core stores a monotonic high-water mark in OS secure storage (macOS Keychain, Windows Credential Manager, Linux Secret Service).
+* **Ed25519 verification** uses the root public key compiled into `libfonitas_core` and cached JWKS keys (`kid`).
+* **Offline certificate.** The core enforces issuer, audience, active status, expiry + offline grace window, and machine fingerprint from the stored certificate.
+* **Clock guard.** The core stores a monotonic high-water mark in OS secure storage (macOS Keychain, Windows Credential Manager, Linux Secret Service) or `storage_dir`.
 * **Panic-safe FFI.** Every exported C function catches a Rust panic and returns a failure code.
 
 ---
@@ -100,13 +100,14 @@ The shared C ABI header is [`incude/fonitas_core.h`](./incude/fonitas_core.h) (f
 
 | Operation | C function | Wrapper behavior |
 | :--- | :--- | :--- |
-| Initialize | `fonitas_init(app_slug, storage_dir)` | Prepares the native runtime for `app_slug`. |
-| Activate | `fonitas_activate(license_code)` | Exchanges a license code for a stored lease. |
+| Initialize | `fonitas_init(app_slug, storage_dir)` | Prepares the native runtime for `application_id` (`app_slug`). |
+| Activate | `fonitas_activate(license_code)` | Exchanges a license key for a signed offline certificate and stores it. |
+| Refresh | `fonitas_refresh()` | Renews the stored certificate online using the stored license key. |
 | Validate | `fonitas_is_valid()` | Offline check. False on any failure. |
 | Get tier | `fonitas_get_tier()` | `0` none, `1` lite, `2` pro, `3` premium, `4` ultra. Unknown values are none. |
-| Check feature | `fonitas_has_feature(feature_key)` | True only when the verified lease lists that feature. |
-| Sync JWKS | `fonitas_sync_jwks()` | Refreshes keys through the core. |
-| Deactivate | `fonitas_deactivate()` | Deletes the lease from local secure storage. |
+| Check feature | `fonitas_has_feature(feature_key)` | True only when the verified certificate lists that feature. |
+| Sync JWKS | `fonitas_sync_jwks()` | Fetches, validates, and caches `/.well-known/jwks.json`. |
+| Deactivate | `fonitas_deactivate()` | Clears the local certificate and releases the seat on the backend. |
 | Free string | `fonitas_free_string(ptr)` | Frees a string allocated by the core. Current wrappers do not receive such strings. |
 
 ---
@@ -181,7 +182,7 @@ if (client.isValid() && client.hasFeature("pro_export")) {
 
 ### Node.js
 
-Package: `@fonitas/license` in [`node/`](./node). It loads the native library with koffi against [`incude/fonitas_core.h`](./incude/fonitas_core.h).
+Package: `@fonitas/license` in [`node/`](./node). It loads the native library with koffi matching [`include/fonitas_core.h`](./include/fonitas_core.h).
 
 ```javascript
 const { FonitasClient } = require("@fonitas/license");
@@ -295,9 +296,11 @@ if client.is_valid() && client.has_feature("pro_export") {
 
 ## Native Core Binaries
 
-This repository does not vendor the native library. Download a build from the core release and check `SHA256SUMS.txt` before you ship it.
+This repository does not commit prebuilt binaries to git. Every release of `fonitas-license-core` automatically publishes prebuilt binaries, the C header, and `SHA256SUMS.txt` as **public GitHub Release assets** in this repository:
 
-The `v2.0.0` release of `fonitas-license-core` publishes:
+**Public Releases:** https://github.com/gemvc/fonitas-license-sdk/releases
+
+Each release publishes:
 
 * `libfonitas_core-linux-x86_64.so`
 * `fonitas_core-windows-x86_64.dll`
@@ -305,9 +308,21 @@ The `v2.0.0` release of `fonitas-license-core` publishes:
 * `fonitas_core.h`
 * `SHA256SUMS.txt`
 
-Release page: [v2.0.0](https://github.com/gemvc/fonitas-license-core/releases/tag/v2.0.0).
+### Downloading & Bundling in Your Application
 
-Load the file under its platform name (`libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll`), or pass the release filename as the client path.
+Your application must bundle the native binary for each target OS alongside your executable (or link against it at build time for Go/C++).
+
+**Linux / macOS:**
+```bash
+./scripts/download-core.sh latest ./native
+```
+
+**Windows (PowerShell):**
+```powershell
+.\scripts\download-core.ps1 -Version latest -OutDir .\native
+```
+
+Both scripts download the matching binary from the public GitHub Release, verify its SHA-256 checksum against `SHA256SUMS.txt`, and save it under its standard platform filename (`libfonitas_core.so`, `libfonitas_core.dylib`, or `fonitas_core.dll`).
 
 ---
 

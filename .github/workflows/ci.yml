@@ -1,0 +1,53 @@
+name: SDK CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-wrappers:
+    name: Test Language Wrappers (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download latest prebuilt libfonitas_core.so
+        run: |
+          chmod +x scripts/download-core.sh
+          ./scripts/download-core.sh latest /tmp/fonitas-lib linux
+          ls -la /tmp/fonitas-lib
+
+      - name: Test Python wrapper
+        env:
+          PYTHONPATH: python
+          FONITAS_CORE_LIB: /tmp/fonitas-lib/libfonitas_core.so
+        run: |
+          python3 -m unittest discover -s python/tests
+
+      - name: Test Go wrapper
+        env:
+          CGO_LDFLAGS: "-L/tmp/fonitas-lib -lfonitas_core"
+          LD_LIBRARY_PATH: "/tmp/fonitas-lib"
+        run: |
+          cd go && go test -v ./...
+
+      - name: Test Node.js wrapper
+        env:
+          FONITAS_CORE_LIB: /tmp/fonitas-lib/libfonitas_core.so
+        run: |
+          cd node && npm ci && node test.js
+
+      - name: Test C++ wrapper
+        env:
+          LD_LIBRARY_PATH: "/tmp/fonitas-lib"
+        run: |
+          g++ -std=c++17 -Icpp/include cpp/tests/client_test.cpp -L/tmp/fonitas-lib -lfonitas_core -o /tmp/cpp_test
+          /tmp/cpp_test
+
+      - name: Test Rust wrapper
+        env:
+          FONITAS_CORE_LIB: /tmp/fonitas-lib/libfonitas_core.so
+        run: |
+          cd rust && cargo test

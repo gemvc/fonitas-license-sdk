@@ -57,6 +57,7 @@ module Fonitas
         dlload lib_path
         extern "int fonitas_init(char*, char*)"
         extern "int fonitas_activate(char*)"
+        extern "int fonitas_refresh(void)"
         extern "unsigned char fonitas_is_valid(void)"
         extern "int fonitas_get_tier(void)"
         extern "unsigned char fonitas_has_feature(char*)"
@@ -72,6 +73,10 @@ module Fonitas
 
     def activate(license_code)
       check @lib.fonitas_activate(license_code)
+    end
+
+    def refresh
+      check @lib.fonitas_refresh
     end
 
     def valid?

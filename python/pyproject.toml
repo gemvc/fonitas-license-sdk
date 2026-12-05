@@ -1,6 +1,6 @@
 [project]
 name = "fonitas"
-version = "2.1.0"
+version = "2.2.0"
 description = "Thin ctypes wrapper around libfonitas_core."
 requires-python = ">=3.9"
 

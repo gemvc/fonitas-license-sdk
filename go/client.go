@@ -7,7 +7,10 @@ package fonitas
 #include <stdlib.h>
 */
 import "C"
-import "unsafe"
+import (
+	"sync"
+	"unsafe"
+)
 
 // Client is a thin wrapper around the process-wide libfonitas_core runtime.
 // Entitlement decisions stay in the native library. A second New call replaces
@@ -33,7 +36,7 @@ func (c *Client) AppSlug() string {
 	return c.appSlug
 }
 
-// Activate exchanges licenseCode for a signed lease and stores it.
+// Activate exchanges licenseCode for a signed certificate and stores it.
 func (c *Client) Activate(licenseCode string) error {
 	if c == nil {
 		return ErrInvalidArg
@@ -41,7 +44,15 @@ func (c *Client) Activate(licenseCode string) error {
 	return callActivate(licenseCode)
 }
 
-// IsValid reports whether the stored lease passes offline verification.
+// Refresh renews the stored offline certificate with the Fonitas backend.
+func (c *Client) Refresh() error {
+	if c == nil {
+		return ErrInvalidArg
+	}
+	return statusFrom(C.fonitas_refresh())
+}
+
+// IsValid reports whether the stored certificate passes offline verification.
 // A missing client or any native failure is invalid.
 func (c *Client) IsValid() bool {
 	if c == nil {
@@ -58,7 +69,7 @@ func (c *Client) GetTier() Tier {
 	return Tier(C.fonitas_get_tier())
 }
 
-// HasFeature reports whether the verified lease includes featureKey.
+// HasFeature reports whether the verified certificate includes featureKey.
 func (c *Client) HasFeature(featureKey string) bool {
 	if c == nil {
 		return false
@@ -76,7 +87,7 @@ func (c *Client) SyncJWKS() error {
 	return statusFrom(C.fonitas_sync_jwks())
 }
 
-// Deactivate clears the stored lease.
+// Deactivate clears the stored certificate and notifies the backend.
 func (c *Client) Deactivate() error {
 	if c == nil {
 		return ErrInvalidArg
@@ -84,7 +95,16 @@ func (c *Client) Deactivate() error {
 	return statusFrom(C.fonitas_deactivate())
 }
 
-var defaultClient *Client
+var (
+	defaultMu     sync.RWMutex
+	defaultClient *Client
+)
+
+func getDefaultClient() *Client {
+	defaultMu.RLock()
+	defer defaultMu.RUnlock()
+	return defaultClient
+}
 
 // Init initializes the package-level client. It matches the documented Go quick start.
 func Init(appSlug, storageDir string) error {
@@ -92,50 +112,61 @@ func Init(appSlug, storageDir string) error {
 	if err != nil {
 		return err
 	}
+	defaultMu.Lock()
 	defaultClient = client
+	defaultMu.Unlock()
 	return nil
 }
 
 // IsValid reports the package-level client's offline verification result.
 func IsValid() bool {
-	return defaultClient.IsValid()
+	return getDefaultClient().IsValid()
 }
 
-// HasFeature reports whether the package-level lease includes featureKey.
+// HasFeature reports whether the package-level certificate includes featureKey.
 func HasFeature(featureKey string) bool {
-	return defaultClient.HasFeature(featureKey)
+	return getDefaultClient().HasFeature(featureKey)
 }
 
 // GetTier returns the package-level client's tier.
 func GetTier() Tier {
-	if defaultClient == nil {
-		return TierNone
-	}
-	return defaultClient.GetTier()
+	return getDefaultClient().GetTier()
 }
 
 // Activate activates a license on the package-level client.
 func Activate(licenseCode string) error {
-	if defaultClient == nil {
+	c := getDefaultClient()
+	if c == nil {
 		return ErrStorage
 	}
-	return defaultClient.Activate(licenseCode)
+	return c.Activate(licenseCode)
+}
+
+// Refresh renews the package-level client's stored certificate.
+func Refresh() error {
+	c := getDefaultClient()
+	if c == nil {
+		return ErrStorage
+	}
+	return c.Refresh()
 }
 
 // SyncJWKS syncs JWKS on the package-level client.
 func SyncJWKS() error {
-	if defaultClient == nil {
+	c := getDefaultClient()
+	if c == nil {
 		return ErrStorage
 	}
-	return defaultClient.SyncJWKS()
+	return c.SyncJWKS()
 }
 
-// Deactivate clears the package-level client's stored lease.
+// Deactivate clears the package-level client's stored certificate.
 func Deactivate() error {
-	if defaultClient == nil {
+	c := getDefaultClient()
+	if c == nil {
 		return ErrStorage
 	}
-	return defaultClient.Deactivate()
+	return c.Deactivate()
 }
 
 func callInit(appSlug, storageDir string) error {

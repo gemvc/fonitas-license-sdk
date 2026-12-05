@@ -68,6 +68,7 @@ final class Native
             <<<'C'
             int fonitas_init(const char *app_slug, const char *storage_dir);
             int fonitas_activate(const char *license_code);
+            int fonitas_refresh(void);
             bool fonitas_is_valid(void);
             int fonitas_get_tier(void);
             bool fonitas_has_feature(const char *feature_key);
@@ -87,6 +88,11 @@ final class Native
     public function activate(string $licenseCode): int
     {
         return $this->call('fonitas_activate', $licenseCode);
+    }
+
+    public function refresh(): int
+    {
+        return $this->call('fonitas_refresh');
     }
 
     public function isValid(): bool
@@ -141,6 +147,11 @@ final class Client
     public function activate(string $licenseCode): void
     {
         $this->check($this->native->activate($licenseCode));
+    }
+
+    public function refresh(): void
+    {
+        $this->check($this->native->refresh());
     }
 
     public function isValid(): bool

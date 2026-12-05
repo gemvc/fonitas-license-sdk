@@ -1,4 +1,8 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum Status: Int32, Error {
     case ok = 0
@@ -42,6 +46,11 @@ public enum Tier: Int32 {
     }
 }
 
+public enum LoaderError: Error {
+    case libraryLoadFailed(String)
+    case missingSymbol(String)
+}
+
 /// Thin dlopen wrapper. A second init replaces the process-wide native runtime.
 public final class Client {
     private typealias InitFn = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
@@ -54,24 +63,32 @@ public final class Client {
     private let handle: UnsafeMutableRawPointer
     private let initFn: InitFn
     private let activateFn: ActivateFn
+    private let refreshFn: StatusFn
     private let validFn: ValidFn
     private let tierFn: TierFn
     private let featureFn: FeatureFn
     private let syncFn: StatusFn
     private let deactivateFn: StatusFn
 
-    public init(libPath: String) {
+    public init(libPath: String) throws {
         guard let handle = dlopen(libPath, RTLD_NOW) else {
-            fatalError(String(cString: dlerror()))
+            let reason = dlerror().map { String(cString: $0) } ?? "unknown dlopen error"
+            throw LoaderError.libraryLoadFailed(reason)
         }
-        self.handle = handle
-        initFn = Self.bind(handle, "fonitas_init")
-        activateFn = Self.bind(handle, "fonitas_activate")
-        validFn = Self.bind(handle, "fonitas_is_valid")
-        tierFn = Self.bind(handle, "fonitas_get_tier")
-        featureFn = Self.bind(handle, "fonitas_has_feature")
-        syncFn = Self.bind(handle, "fonitas_sync_jwks")
-        deactivateFn = Self.bind(handle, "fonitas_deactivate")
+        do {
+            self.handle = handle
+            initFn = try Self.bind(handle, "fonitas_init")
+            activateFn = try Self.bind(handle, "fonitas_activate")
+            refreshFn = try Self.bind(handle, "fonitas_refresh")
+            validFn = try Self.bind(handle, "fonitas_is_valid")
+            tierFn = try Self.bind(handle, "fonitas_get_tier")
+            featureFn = try Self.bind(handle, "fonitas_has_feature")
+            syncFn = try Self.bind(handle, "fonitas_sync_jwks")
+            deactivateFn = try Self.bind(handle, "fonitas_deactivate")
+        } catch {
+            dlclose(handle)
+            throw error
+        }
     }
 
     deinit {
@@ -88,6 +105,10 @@ public final class Client {
 
     public func activate(licenseCode: String) throws {
         try check(licenseCode.withCString { activateFn($0) })
+    }
+
+    public func refresh() throws {
+        try check(refreshFn())
     }
 
     public func isValid() -> Bool {
@@ -116,9 +137,9 @@ public final class Client {
         }
     }
 
-    private static func bind<T>(_ handle: UnsafeMutableRawPointer, _ name: String) -> T {
+    private static func bind<T>(_ handle: UnsafeMutableRawPointer, _ name: String) throws -> T {
         guard let symbol = dlsym(handle, name) else {
-            fatalError("missing symbol \(name)")
+            throw LoaderError.missingSymbol(name)
         }
         return unsafeBitCast(symbol, to: T.self)
     }

@@ -32,6 +32,11 @@ namespace Fonitas
             CallActivate(licenseCode);
         }
 
+        public void Refresh()
+        {
+            Native.ThrowIfError(Native.fonitas_refresh());
+        }
+
         public bool IsValid()
         {
             return Native.fonitas_is_valid();
@@ -108,7 +113,7 @@ namespace Fonitas
     /// <summary>Package-level client matching the documented .NET quick start.</summary>
     public static class FonitasCore
     {
-        private static Client _client;
+        private static volatile Client _client;
 
         public static void Init(string appSlug, string storageDir)
         {
@@ -117,44 +122,60 @@ namespace Fonitas
 
         public static bool IsValid()
         {
-            return _client != null && _client.IsValid();
+            var client = _client;
+            return client != null && client.IsValid();
         }
 
         public static Tier GetTier()
         {
-            return _client == null ? Tier.None : _client.GetTier();
+            var client = _client;
+            return client == null ? Tier.None : client.GetTier();
         }
 
         public static bool HasFeature(string featureKey)
         {
-            return _client != null && _client.HasFeature(featureKey);
+            var client = _client;
+            return client != null && client.HasFeature(featureKey);
         }
 
         public static void Activate(string licenseCode)
         {
-            if (_client == null)
+            var client = _client;
+            if (client == null)
             {
                 throw new FonitasException(Status.Storage);
             }
-            _client.Activate(licenseCode);
+            client.Activate(licenseCode);
+        }
+
+        public static void Refresh()
+        {
+            var client = _client;
+            if (client == null)
+            {
+                throw new FonitasException(Status.Storage);
+            }
+            client.Refresh();
         }
 
         public static void SyncJwks()
         {
-            if (_client == null)
+            var client = _client;
+            if (client == null)
             {
                 throw new FonitasException(Status.Storage);
             }
-            _client.SyncJwks();
+            client.SyncJwks();
         }
 
         public static void Deactivate()
         {
-            if (_client == null)
+            var client = _client;
+            if (client == null)
             {
                 throw new FonitasException(Status.Storage);
             }
-            _client.Deactivate();
+            client.Deactivate();
         }
     }
 }

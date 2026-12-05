@@ -15,6 +15,9 @@ namespace Fonitas
         internal static extern int fonitas_activate(IntPtr licenseCode);
 
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int fonitas_refresh();
+
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         internal static extern bool fonitas_is_valid();
 

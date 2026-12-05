@@ -1,10 +1,9 @@
 "use strict";
 
-const fs = require("fs");
 const path = require("path");
 const koffi = require("koffi");
 
-const HEADER_PATH = path.join(__dirname, "..", "incude", "fonitas_core.h");
+const HEADER_PATH = path.join(__dirname, "..", "include", "fonitas_core.h");
 
 const Status = Object.freeze({
   OK: 0,
@@ -50,12 +49,13 @@ function tierFromCode(code) {
 }
 
 /**
- * C prototypes taken from ../incude/fonitas_core.h.
+ * C prototypes matching ../include/fonitas_core.h.
  * The header is the ABI contract; this module only marshals values.
  */
 const ABI = `
-int32_t fonitas_init(const char *app_slug, const char *_storage_dir);
+int32_t fonitas_init(const char *app_slug, const char *storage_dir);
 int32_t fonitas_activate(const char *license_code);
+int32_t fonitas_refresh(void);
 bool fonitas_is_valid(void);
 int32_t fonitas_get_tier(void);
 bool fonitas_has_feature(const char *feature_key);
@@ -64,16 +64,9 @@ int32_t fonitas_deactivate(void);
 void fonitas_free_string(char *ptr);
 `;
 
-function assertHeaderPresent() {
-  if (!fs.existsSync(HEADER_PATH)) {
-    throw new Error(`missing C header: ${HEADER_PATH}`);
-  }
-}
-
 /** Thin Node wrapper. A second init() replaces the process-wide native runtime. */
 class FonitasClient {
   constructor(libPath) {
-    assertHeaderPresent();
     const lib = koffi.load(libPath);
     for (const line of ABI.trim().split("\n")) {
       const prototype = line.trim().replace(/;$/, "");
@@ -89,6 +82,10 @@ class FonitasClient {
 
   activate(licenseCode) {
     this._check(this._fonitas_activate(licenseCode));
+  }
+
+  refresh() {
+    this._check(this._fonitas_refresh());
   }
 
   isValid() {

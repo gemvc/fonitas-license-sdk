@@ -1,6 +1,6 @@
 {
   "name": "fonitas",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Compatibility entry that re-exports @fonitas/license from ../node.",
   "main": "fonitas.js",
   "license": "Apache-2.0",

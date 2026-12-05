@@ -33,6 +33,8 @@ class FonitasClient {
     }
   }
 
+  void refresh() => _check(_lib.fonitas_refresh());
+
   bool isValid() => _lib.fonitas_is_valid();
 
   Tier getTier() => Tier.fromCode(_lib.fonitas_get_tier());

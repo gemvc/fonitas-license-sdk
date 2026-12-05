@@ -7,6 +7,7 @@
 extern "C" {
 std::int32_t fonitas_init(const char *app_slug, const char *storage_dir);
 std::int32_t fonitas_activate(const char *license_code);
+std::int32_t fonitas_refresh();
 bool fonitas_is_valid();
 std::int32_t fonitas_get_tier();
 bool fonitas_has_feature(const char *feature_key);
@@ -92,6 +93,8 @@ public:
     void activate(const std::string &license_code) {
         check(fonitas_activate(license_code.c_str()));
     }
+
+    void refresh() { check(fonitas_refresh()); }
 
     bool is_valid() const { return fonitas_is_valid(); }
 
